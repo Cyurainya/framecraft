@@ -147,6 +147,9 @@ async function createRun(input) {
   await writeFile(runPath, `<?svml using="@hypit/markup/run@1"?>\n<svrun version="1">\n  <author source="./production.svml"/>\n  <target output="creation.video"/>\n</svrun>\n`);
 
   const profile = JSON.parse(await readFile(PROFILE, "utf8"));
+  // Job profiles live under workbench-jobs. Keep their credential store shared
+  // with the workbench profile so a key saved in Settings is available to jobs.
+  profile.dataRoot = join(ROOT, ".hypit", "runtimes", "local");
   profile.endpoints["kkone.video"].config.modelName = model.id;
   profile.endpoints["kkone.video"].config.taskQueryPathTemplate = "/v1/video/generations/{task_id}";
   const jobProfile = join(folder, "hypit.runtime.json");

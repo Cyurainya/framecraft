@@ -125,7 +125,8 @@ function errorMessage(value) {
     const error = object(value);
     if (error === undefined)
         return undefined;
-    const message = error.message;
+    const nestedError = object(error.error);
+    const message = error.message ?? nestedError?.message;
     return typeof message === "string" ? message.replace(/https?:\/\/\S+/giu, "[redacted URL]") : undefined;
 }
 export function createProvider(options) {
@@ -164,8 +165,12 @@ export function createProvider(options) {
             body: form,
             signal: AbortSignal.timeout(120_000),
         });
-        if (!response.ok)
-            throw new Error(`kkone POST /api/uploads returned HTTP ${response.status}`);
+        if (!response.ok) {
+            const body = object(await response.json().catch(() => undefined));
+            const message = errorMessage(body);
+            throw new Error(`kkone POST /api/uploads returned HTTP ${response.status}`
+                + (message === undefined ? "" : `: ${message}`));
+        }
         const body = responseObject(await response.json());
         const files = Array.isArray(body.files) ? body.files : [];
         const firstFile = object(files[0]);
