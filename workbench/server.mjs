@@ -76,12 +76,13 @@ async function saveInputFile(folder, input, fallbackName) {
   const extension = extname(name).toLowerCase();
   const allowed = [".jpg", ".jpeg", ".png", ".webp", ".mp4", ".mov", ".webm", ".m4v"];
   if (!allowed.includes(extension)) throw new Error(`不支持的素材格式：${extension || "未知"}`);
-  const target = join(folder, `${randomUUID().slice(0, 8)}-${name}`);
+  const storedName = `${randomUUID().slice(0, 8)}-${name}`;
+  const target = join(folder, storedName);
   const bytes = Buffer.from(input.data, "base64");
   const limit = [".jpg", ".jpeg", ".png", ".webp"].includes(extension) ? 20 * 1024 * 1024 : 200 * 1024 * 1024;
   if (bytes.byteLength > limit) throw new Error(`${name} 超过 ${limit / 1024 / 1024} MB 限制`);
   await writeFile(target, bytes, { mode: 0o600 });
-  return { path: target, extension, name };
+  return { path: target, extension, name: storedName };
 }
 
 async function createRun(input) {
