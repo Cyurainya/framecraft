@@ -236,7 +236,7 @@ async function loadModels() {
   const response = await fetch("/api/models");
   state.models = await response.json();
   const select = $("#modelSelect");
-  select.innerHTML = state.models.map((model) => `<option value="${model.id.replaceAll('"', '&quot;')}">${model.label}</option>`).join("");
+  select.innerHTML = state.models.map((model) => `<option value="${model.id.replaceAll('"', '&quot;')}" ${model.supported === false ? "disabled" : ""}>${model.label}${model.supported === false ? " · 暂未接入" : ""}</option>`).join("");
   select.value = state.models.find((model) => model.id === "muse（按秒计费）")?.id || state.models.find((model) => model.supported !== false)?.id;
   updateModelFields();
 }
