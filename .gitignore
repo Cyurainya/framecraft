@@ -1,0 +1,13 @@
+node_modules/
+.hypit/
+.DS_Store
+.env
+.env.*
+!.env.example
+productions/personal-fashion-film/assets/identity/*
+!productions/personal-fashion-film/assets/identity/README.md
+productions/personal-fashion-film/references/original/*.mp4
+productions/personal-fashion-film/references/original/evidence/*
+work/*
+!work/.gitkeep
+productions/personal-fashion-film/workbench-jobs/

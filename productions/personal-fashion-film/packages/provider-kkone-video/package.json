@@ -1,0 +1,24 @@
+{
+  "name": "@local/provider-kkone-video",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "hypit": {
+    "activation": "./dist/activation.js"
+  },
+  "exports": {
+    ".": "./dist/provider.js"
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@hypit/hypit": "^0.3.5",
+    "@hypit/runtime-local": "^0.1.1",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@hypit/generation": "^0.1.0"
+  }
+}

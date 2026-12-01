@@ -1,0 +1,48 @@
+{
+  "format": "hypit.runtime-local@1",
+  "dataRoot": ".hypit/runtimes/local",
+  "credentials": {
+    "local": {
+      "use": "@hypit/credential-store-local"
+    }
+  },
+  "endpoints": {
+    "hypihub.default": {
+      "use": "@hypit/provider-hypihub",
+      "config": {
+        "baseUrl": "https://hypit.ai",
+        "apiKey": {
+          "store": "local",
+          "key": "hypihub.oauth"
+        }
+      }
+    },
+    "media.local": {
+      "use": "@hypit/media-local"
+    },
+    "html.local": {
+      "use": "@hypit/provider-html-local"
+    },
+    "image.opencv.local": {
+      "use": "@hypit/provider-image-opencv-local"
+    },
+    "kkone.video": {
+      "use": "@local/provider-kkone-video",
+      "config": {
+        "apiBaseUrl": "https://api.kkone.vip",
+        "uploadBaseUrl": "https://video.kkone.vip",
+        "taskQueryPathTemplate": "/v1/video/generations/{task_id}",
+        "modelName": "video-v3",
+        "apiKey": {
+          "store": "local",
+          "key": "kkone.video.api-key"
+        },
+        "concurrency": 1,
+        "pollIntervalMs": 5000
+      }
+    }
+  },
+  "bindings": {
+    "@hypit/seedance@1#seedance-2.5": "kkone.video"
+  }
+}

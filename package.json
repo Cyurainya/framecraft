@@ -1,0 +1,18 @@
+{
+  "name": "personal-fashion-film",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "hypit": {
+    "project": true
+  },
+  "scripts": {
+    "workbench": "node workbench/server.mjs"
+  },
+  "devDependencies": {
+    "@hypit/hypit": "0.3.5"
+  },
+  "dependencies": {
+    "@local/provider-kkone-video": "file:productions/personal-fashion-film/packages/provider-kkone-video"
+  }
+}

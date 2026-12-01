@@ -1,0 +1,258 @@
+import { canonicalize, defineEndpoint, wakeAfter } from "@hypit/hypit/endpoint";
+import { compileWireRequest, generationTypes, mappingSupportsRequest, sealGeneratedVideoSet, } from "@hypit/generation";
+export const providerModule = { name: "@local/provider-kkone-video", version: "1" };
+export const capability = {
+    module: { name: "@hypit/seedance", version: "1" },
+    name: "seedance-2.5",
+};
+export const mapping = {
+    capability,
+    result: "video",
+    routes: [{ model: "video-v3" }],
+    fields: {
+        prompt: { as: "value", field: "prompt" },
+        duration: { as: "value", field: "duration" },
+        resolution: { as: "value", field: "resolution", whenAbsent: "720p" },
+        aspectRatio: { as: "value", field: "ratio" },
+        referenceImage: { as: "urlArray", field: "images", resourceFields: ["personReference"] },
+        referenceVideo: { as: "urlArray", field: "videos", resourceFields: ["personReference"] },
+        referenceAudio: { as: "urlArray", field: "audios" },
+        generateAudio: { as: "value", field: "generate_audio" },
+        webSearch: { as: "value", field: "web_search" },
+    },
+};
+const SUPPORTED_RATIOS = new Set(["1:1", "16:9", "9:16", "4:3", "3:4"]);
+const POLL_INTERVAL_MS = 5_000;
+function object(value) {
+    if (value === null || typeof value !== "object" || Array.isArray(value))
+        return undefined;
+    return value;
+}
+function responseObject(value) {
+    const root = object(value);
+    if (root === undefined)
+        throw new Error("kkone returned a non-object response");
+    return object(root.data) ?? root;
+}
+function nonemptyText(value, label) {
+    if (typeof value !== "string" || value.length === 0)
+        throw new Error(`kkone response is missing ${label}`);
+    return value;
+}
+function apiKey(credentials) {
+    return nonemptyText(credentials.apiKey?.secret, "API key");
+}
+function validateHttpsBase(value, label) {
+    const url = new URL(value);
+    if (url.protocol !== "https:")
+        throw new Error(`${label} must use HTTPS`);
+    return url.href.replace(/\/$/u, "");
+}
+function stringArray(value) {
+    return Array.isArray(value) ? value.filter((item) => typeof item === "string") : [];
+}
+function support(request, modelName) {
+    const authored = request.constraints;
+    const ports = authored.ports;
+    const duration = ports.duration?.[0];
+    const muse = modelName === "muse（按秒计费）";
+    const minimumDuration = muse ? 10 : modelName === "video-v2" ? 4 : 5;
+    const maximumDuration = muse ? 40 : modelName === "video-v2" ? 15 : 30;
+    const validMuseDuration = !muse || (typeof duration === "number" && [10, 20, 30, 40].includes(duration));
+    if (typeof duration !== "number" || duration < minimumDuration || duration > maximumDuration || !Number.isInteger(duration) || !validMuseDuration) {
+        return { status: "unsupported", reason: muse
+                ? "kkone Muse accepts only 10, 20, 30, or 40 second outputs"
+                : `kkone ${modelName} does not support the requested duration` };
+    }
+    const resolution = ports.resolution?.[0];
+    if (resolution !== undefined && resolution !== "720p") {
+        return { status: "unsupported", reason: `kkone ${modelName} is listed at 720p` };
+    }
+    const ratio = ports.aspectRatio?.[0];
+    if (ratio !== undefined && (typeof ratio !== "string" || !SUPPORTED_RATIOS.has(ratio))) {
+        return { status: "unsupported", reason: `kkone ${modelName} does not support the requested aspect ratio` };
+    }
+    const imageCount = ports.referenceImage?.length ?? 0;
+    const videoCount = ports.referenceVideo?.length ?? 0;
+    const audioCount = ports.referenceAudio?.length ?? 0;
+    const imageLimit = muse ? 4 : modelName === "video-v2" ? 9 : 30;
+    const videoLimit = muse ? 0 : modelName === "video-v2" ? 3 : 10;
+    const audioLimit = muse ? 0 : modelName === "video-v2" ? 3 : 10;
+    const totalLimit = modelName.includes("video-v3-720P") ? 30 : 50;
+    if (imageCount > imageLimit || videoCount > videoLimit || audioCount > audioLimit || imageCount + videoCount + audioCount > totalLimit) {
+        return { status: "unsupported", reason: `kkone ${modelName} reference limits are ${imageLimit} images, ${videoLimit} videos and ${audioLimit} audio tracks` };
+    }
+    const videoReferences = (ports.referenceVideo ?? []);
+    const referenceSeconds = videoReferences.reduce((sum, item) => {
+        const durationValue = object(object(item)?.fields)?.duration;
+        return sum + (typeof durationValue === "number" ? durationValue : 0);
+    }, 0);
+    if (modelName === "video-v3-720P（按条计费）" && referenceSeconds > 15) {
+        return { status: "unsupported", reason: "kkone video-v3 720P billing model allows up to 15 seconds of reference video" };
+    }
+    if (ports.generateAudio?.some((value) => value === true) || ports.webSearch?.some((value) => value === true)) {
+        return { status: "unsupported", reason: `kkone ${modelName} does not document generated audio or web search` };
+    }
+    if (!mappingSupportsRequest(mapping, request.constraints)) {
+        return { status: "unsupported", reason: `kkone ${modelName} does not support one of the requested inputs` };
+    }
+    return { status: "supported" };
+}
+function resultUrl(task) {
+    const metadata = object(task.metadata);
+    const videos = Array.isArray(task.videos) ? object(task.videos[0]) : undefined;
+    const candidate = task.result_url ?? task.video_url ?? task.url ?? metadata?.url ?? videos?.url;
+    return nonemptyText(candidate, "video result URL");
+}
+function errorMessage(value) {
+    const error = object(value);
+    if (error === undefined)
+        return undefined;
+    const message = error.message;
+    return typeof message === "string" ? message.replace(/https?:\/\/\S+/giu, "[redacted URL]") : undefined;
+}
+export function createProvider(options) {
+    const apiBase = validateHttpsBase(options.apiBaseUrl, "API base URL");
+    const uploadBase = validateHttpsBase(options.uploadBaseUrl, "Upload base URL");
+    const queryTemplate = options.taskQueryPathTemplate;
+    const modelMapping = { ...mapping, routes: [{ model: options.modelName }] };
+    const fetcher = options.fetch ?? globalThis.fetch;
+    const interval = options.pollIntervalMs ?? POLL_INTERVAL_MS;
+    async function json(path, secret, init = {}) {
+        const response = await fetcher(`${apiBase}${path}`, {
+            ...init,
+            headers: { ...init.headers, authorization: `Bearer ${secret}`, accept: "application/json" },
+            signal: AbortSignal.timeout(120_000),
+        });
+        if (!response.ok) {
+            const body = object(await response.json().catch(() => undefined));
+            const message = errorMessage(body?.error);
+            throw new Error(`kkone ${init.method ?? "GET"} ${path} returned HTTP ${response.status}`
+                + (message === undefined ? "" : `: ${message}`));
+        }
+        return responseObject(await response.json());
+    }
+    async function upload(artifact, context) {
+        const bytes = await context.resources.get(artifact.resource);
+        if (bytes === undefined)
+            throw new Error("Reference media is unavailable");
+        const form = new FormData();
+        form.append("files", new Blob([new Uint8Array(bytes)], { type: artifact.mediaType }), "reference");
+        const response = await fetcher(`${uploadBase}/api/uploads`, {
+            method: "POST",
+            headers: { accept: "application/json" },
+            body: form,
+            signal: AbortSignal.timeout(120_000),
+        });
+        if (!response.ok)
+            throw new Error(`kkone POST /api/uploads returned HTTP ${response.status}`);
+        const body = responseObject(await response.json());
+        const files = Array.isArray(body.files) ? body.files : [];
+        const firstFile = object(files[0]);
+        return nonemptyText(firstFile?.url, "uploaded reference URL");
+    }
+    const endpoint = {
+        async start(context) {
+            const supported = support(context.need, options.modelName);
+            if (supported.status === "unsupported")
+                throw new Error(supported.reason);
+            const secret = apiKey(context.credentials);
+            const authored = context.need.constraints;
+            const wire = await compileWireRequest(modelMapping, authored, (artifact) => upload(artifact, context));
+            const input = object(wire.input);
+            if (input === undefined)
+                throw new Error("Hypit produced an invalid kkone video request");
+            const images = stringArray(input.images);
+            const videos = stringArray(input.videos);
+            const audios = stringArray(input.audios);
+            const direction = String(input.prompt ?? "");
+            await context.reportProgress?.({ phase: `Submitting ${options.modelName} request to kkone` });
+            const task = await json("/v1/video/generations", secret, {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({
+                    model: wire.model,
+                    prompt: direction,
+                    duration: input.duration,
+                    ratio: input.ratio,
+                    resolution: input.resolution,
+                    ...(images.length === 0 ? {} : { images }),
+                    ...(videos.length === 0 ? {} : { videos }),
+                    ...(audios.length === 0 ? {} : { audios }),
+                    watermark: false,
+                }),
+            });
+            const id = nonemptyText(task.task_id ?? task.id, "task ID");
+            const handle = { id };
+            const receipt = { id };
+            await context.checkpoint?.({ handle, receipt });
+            return { ...wakeAfter(handle, interval), receipt };
+        },
+        async poll(context) {
+            const id = nonemptyText(object(context.handle)?.id, "task ID");
+            const taskPath = queryTemplate.replace("{task_id}", encodeURIComponent(id));
+            const task = await json(taskPath, apiKey(context.credentials));
+            const status = String(task.status ?? "").toLowerCase();
+            if (["queued", "pending", "running", "processing"].includes(status)) {
+                return wakeAfter({ id }, interval, Date.now(), {
+                    phase: status,
+                    ...(typeof task.progress === "number" ? { completed: task.progress, total: 100, unit: "percent" } : {}),
+                });
+            }
+            if (["failed", "error", "cancelled"].includes(status)) {
+                const message = errorMessage(task.error);
+                return {
+                    status: "failed",
+                    receipt: { id },
+                    failure: {
+                        code: "KKONE_VIDEO_FAILED",
+                        message: `kkone video task ${id} failed${message === undefined ? "" : `: ${message}`}`,
+                    },
+                };
+            }
+            if (!["success", "succeeded", "completed"].includes(status)) {
+                throw new Error(`kkone returned an unknown video task state for ${id}`);
+            }
+            const url = resultUrl(task);
+            return { status: "ready", handle: { id, url } };
+        },
+        async collect(context) {
+            const url = nonemptyText(object(context.handle)?.url, "video result URL");
+            const parsedUrl = new URL(url);
+            if (parsedUrl.protocol !== "https:")
+                throw new Error("kkone video result URL must use HTTPS");
+            await context.reportProgress?.({ phase: "Downloading generated video from kkone" });
+            const response = await fetcher(parsedUrl.href, { signal: AbortSignal.timeout(600_000) });
+            if (!response.ok)
+                throw new Error(`kkone video download returned HTTP ${response.status}`);
+            const mediaType = response.headers.get("content-type")?.split(";")[0]?.trim();
+            if (mediaType !== undefined && !mediaType.startsWith("video/")) {
+                throw new Error("kkone returned a non-video result");
+            }
+            const artifact = await context.resources.put(new Uint8Array(await response.arrayBuffer()), mediaType ?? "video/mp4");
+            return {
+                status: "completed",
+                result: { value: {
+                        kind: "inline",
+                        value: canonicalize(sealGeneratedVideoSet({ videos: [artifact] })),
+                    } },
+            };
+        },
+    };
+    return defineEndpoint({
+        instance: options.instance,
+        pool: options.pool,
+        credentials: { apiKey: options.apiKey },
+        credentialInputs: { apiKey: { label: "kkone API key" } },
+        defaultConcurrency: options.concurrency ?? 1,
+        actionLimits: { submit: { concurrency: 1 }, poll: { concurrency: 4 }, collect: { concurrency: 2 } },
+        pricing: { kind: "page", url: "https://docs.kkone.vip/docs.html#model-video" },
+        capabilities: [{
+                capability,
+                returns: generationTypes.videoSet,
+                lifecycle: "asynchronous",
+                supports: (request) => support(request, options.modelName),
+                endpoint,
+            }],
+    });
+}

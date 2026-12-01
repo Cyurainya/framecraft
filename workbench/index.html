@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#111512" />
+    <meta name="description" content="本地 AI 视频创作工作台" />
+    <title>Framecraft · 视频工作台</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <a class="brand" href="#" aria-label="Framecraft 首页">
+          <span class="brand-mark"><i></i><i></i><i></i></span>
+          <span>framecraft</span>
+        </a>
+        <button class="new-project" id="newProject"><span>＋</span> 新建项目</button>
+        <nav class="primary-nav" aria-label="主导航">
+          <a class="nav-item active" href="#workspace"><span class="nav-icon">▧</span>工作台</a>
+          <a class="nav-item" href="#projects"><span class="nav-icon">◫</span>项目库</a>
+          <a class="nav-item" href="#assets"><span class="nav-icon">▤</span>素材</a>
+        </nav>
+        <div class="sidebar-section">
+          <div class="section-label">最近项目 <button aria-label="添加项目">＋</button></div>
+          <button class="project-link selected"><span class="project-dot"></span>青绿时装复刻<span class="more">···</span></button>
+          <button class="project-link"><span class="project-dot muted"></span>新建项目</button>
+        </div>
+        <div class="sidebar-bottom">
+          <div class="connection-card">
+            <div class="connection-top"><span class="status-dot" id="connectionDot"></span><span id="connectionLabel">检查 API 连接…</span></div>
+            <button class="connection-action" id="openSettings">连接 KKone <span>↗</span></button>
+          </div>
+          <button class="profile"><span class="avatar">Y</span><span><b>本地工作区</b><small>个人空间</small></span><span class="more">···</span></button>
+        </div>
+      </aside>
+
+      <main class="main-area" id="workspace">
+        <header class="topbar">
+          <div class="breadcrumbs"><span>项目</span><b>/</b><strong>青绿时装复刻</strong><span class="saved"><i></i>已保存</span></div>
+          <div class="top-actions"><button class="icon-button" title="撤销" aria-label="撤销">↶</button><button class="icon-button" title="重做" aria-label="重做">↷</button><span class="top-separator"></span><button class="share-button" id="exportButton">导出项目</button><button class="avatar mini">Y</button></div>
+        </header>
+
+        <div class="workspace-grid">
+          <section class="assets-panel" id="assets">
+            <div class="panel-heading"><div><p class="eyebrow">PROJECT ASSETS</p><h1>素材</h1></div><button class="tiny-button" id="addAssets">＋ 添加</button></div>
+            <div class="asset-tabs"><button class="asset-tab active">全部 <span id="assetCount">0</span></button><button class="asset-tab">视频</button><button class="asset-tab">图片</button></div>
+            <div class="asset-group-label">参考素材 <span>02</span></div>
+            <label class="asset-card video-asset" for="videoInput">
+              <span class="thumb video-thumb"><video id="assetVideo" muted playsinline></video><span class="play-mark">▶</span><span class="duration" id="videoDuration">—</span></span>
+              <span class="asset-meta"><b id="videoName">上传参考视频</b><small id="videoInfo">MP4、MOV、WEBM</small></span>
+              <input id="videoInput" type="file" accept="video/*" hidden />
+            </label>
+            <div class="asset-group-label identity-label">身份参考 <span id="imageCount">00</span></div>
+            <div class="portrait-grid" id="portraitGrid">
+              <label class="portrait-tile add-tile" for="imageInput"><span>＋</span><small>添加照片</small><input id="imageInput" type="file" accept="image/*" multiple hidden /></label>
+            </div>
+            <div class="asset-tip"><span>ⓘ</span><p>模型会根据参考素材生成新画面。原片动作能否保留取决于所选模型。</p></div>
+          </section>
+
+          <section class="editor-panel">
+            <div class="editor-toolbar"><div class="tool-group"><button class="tool active" title="选择">↖</button><button class="tool" title="画布">⌗</button><button class="tool" title="缩放">＋</button></div><span class="canvas-label">预览画布 <b>1:1</b></span><div class="tool-group"><button class="tool" title="适配画布">⛶</button><button class="tool" title="更多">···</button></div></div>
+            <div class="preview-stage">
+              <div class="preview-frame" id="previewFrame">
+                <video id="previewVideo" controls playsinline></video>
+                <div class="preview-empty" id="previewEmpty"><span class="scan-line"></span><div class="empty-glyph">▶</div><b>上传一段视频开始创作</b><small>MP4、MOV · 建议 15 秒以内</small><button class="outline-button" id="chooseVideo">选择视频</button></div>
+                <div class="frame-corner tl"></div><div class="frame-corner tr"></div><div class="frame-corner bl"></div><div class="frame-corner br"></div>
+                <div class="preview-overlay"><span>PREVIEW</span><span>00:00 / <b id="durationLabel">00:10</b></span></div>
+              </div>
+              <div class="canvas-caption"><span><i class="live-dot"></i>原片参考</span><span>未生成</span></div>
+            </div>
+            <div class="timeline-panel">
+              <div class="timeline-head"><div class="timeline-tabs"><button class="timeline-tab active">时间线</button><button class="timeline-tab">分镜 <span class="new-badge">新</span></button></div><div class="timeline-controls"><button class="tool">−</button><div class="zoom-track"><i></i></div><button class="tool">＋</button><span>适配</span></div></div>
+              <div class="ruler"><span>00:00</span><span>00:02</span><span>00:04</span><span>00:06</span><span>00:08</span><span>00:10</span></div>
+              <div class="timeline-track"><div class="track-label"><span>V1</span><small>视频</small></div><div class="clip-track"><div class="source-clip"><span id="timelineVideoName">上传参考视频</span><i></i></div><div class="playhead"></div></div></div>
+              <div class="timeline-track audio-track"><div class="track-label"><span>A1</span><small>音频</small></div><div class="clip-track"><div class="audio-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div>
+            </div>
+            <div class="editor-footer"><span>Hypit 制作流程 <i class="status-dot"></i> 已就绪</span><span>草稿自动保存在本地</span></div>
+          </section>
+
+          <aside class="generation-panel">
+            <div class="generation-heading"><div><p class="eyebrow">CREATE</p><h2>生成设置</h2></div><span class="engine-badge"><i></i> Hypit Runtime</span><button class="icon-button" title="设置">⚙</button></div>
+            <div class="mode-switch"><button class="mode active">视频生成</button><button class="mode">图片参考</button></div>
+            <label class="field-label" for="modelSelect">视频模型 <a href="https://docs.kkone.vip/docs.html#model-video" target="_blank" rel="noreferrer">模型能力 ↗</a></label>
+            <div class="select-wrap"><select id="modelSelect"><option value="video-v3">video-v3 · 720p / 按秒</option><option value="muse（按秒计费）">Muse · 720p / 按秒</option><option value="video-v3-720P（按条计费）">video-v3 · 720p / 按条</option><option value="video-v2">video-v2 · 720p</option></select><span>⌄</span></div>
+            <div class="model-capability" id="modelCapability"><span class="capability-dot"></span><span>支持视频参考 · 1:1 · 5–30 秒</span></div>
+            <div class="field-row"><div><label class="field-label" for="ratioSelect">画面比例</label><div class="select-wrap compact"><select id="ratioSelect"><option>1:1</option><option>16:9</option><option>9:16</option><option>4:3</option><option>3:4</option></select><span>⌄</span></div></div><div><label class="field-label" for="durationSelect">时长</label><div class="select-wrap compact"><select id="durationSelect"><option value="4">4 秒</option><option value="5">5 秒</option><option value="10">10 秒</option><option value="15">15 秒</option><option value="20">20 秒</option><option value="30">30 秒</option><option value="40">40 秒</option></select><span>⌄</span></div></div></div>
+            <div class="field-divider"></div>
+            <div class="prompt-heading"><label class="field-label" for="promptInput">创作描述</label><button class="prompt-assist" id="rewritePrompt">✦ 优化描述</button></div>
+            <textarea id="promptInput" rows="8">沿用参考视频的青绿色未来时装大片风格。保留快速造型切换、近景与全身镜头交替、面部追踪框、扫描线和数字故障转场。用身份照片中的同一个人替换画面主角，脸部特征自然且前后一致。结尾落在一个有力量的正面近景。</textarea>
+            <div class="prompt-footer"><span>⌘ ↵ 快速生成</span><span id="wordCount">0 字</span></div>
+            <div class="generation-notice" id="modelNotice"><span>ⓘ</span><p>上传的原视频和身份照片将作为模型参考。实际可用素材以模型限制为准。</p></div>
+            <div class="generation-bottom"><div class="cost-line"><span>预计消耗</span><b id="costEstimate">按秒计费</b></div><button class="generate-button" id="generateButton"><span>✦</span> 生成视频 <kbd>⌘ ↵</kbd></button><div class="generation-status" id="generationStatus">连接 KKone API 后即可生成</div></div>
+          </aside>
+        </div>
+      </main>
+    </div>
+
+    <div class="toast" id="toast" role="status"></div>
+    <dialog class="settings-dialog" id="settingsDialog">
+      <form method="dialog" class="dialog-head"><div><p class="eyebrow">CONNECTION</p><h2>连接 KKone</h2></div><button class="icon-button" aria-label="关闭">×</button></form>
+      <p class="dialog-copy">API Key 会通过本机服务写入系统凭据库，不会保存在网页或项目文件中。</p>
+      <label class="field-label" for="apiKeyInput">KKone API Key</label>
+      <div class="key-input"><input id="apiKeyInput" type="password" placeholder="粘贴 API Key" autocomplete="off"><button id="toggleKey" type="button">显示</button></div>
+      <div class="dialog-actions"><button class="secondary-button" id="cancelSettings" type="button">取消</button><button class="primary-button" id="saveKey" type="button">安全保存并连接</button></div>
+      <p class="dialog-feedback" id="dialogFeedback"></p>
+    </dialog>
+    <input type="file" id="extraImages" accept="image/*" multiple hidden />
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
