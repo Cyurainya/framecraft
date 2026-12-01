@@ -193,7 +193,10 @@ export function createProvider(options: {
     form.append("files", new Blob([new Uint8Array(bytes)], { type: artifact.mediaType }), "reference");
     const response = await fetcher(`${uploadBase}/api/uploads`, {
       method: "POST",
-      headers: { accept: "application/json" },
+      headers: {
+        accept: "application/json",
+        authorization: `Bearer ${apiKey(context.credentials)}`,
+      },
       body: form,
       signal: AbortSignal.timeout(120_000),
     });
