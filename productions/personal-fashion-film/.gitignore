@@ -1,0 +1,6 @@
+assets/identity/*
+!assets/identity/README.md
+references/original/*.mp4
+references/original/evidence/*
+workbench-jobs/
+.DS_Store

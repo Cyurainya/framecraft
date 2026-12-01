@@ -1,0 +1,24 @@
+<?svml using="@hypit/markup@1"?>
+<svml>
+  <import as="media" from="@hypit/media@1"/>
+  <import as="seedance" from="@hypit/seedance@1"/>
+  <import as="text" from="@hypit/text@1"/>
+
+  <media:Image id="style-board" src="./references/original/evidence/contact-sheet.jpg"/>
+  <media:Image id="portrait-front" src="./assets/identity/d159b8694177637047b8c4fe16a6d2f9.jpg"/>
+  <media:Image id="portrait-front-clear" src="./assets/identity/30501469f9157aacc9e48058895f2f15.jpg"/>
+  <media:Image id="portrait-close" src="./assets/identity/9da2211b7c7aac23724445f4cd922175.jpg"/>
+
+  <text:Value id="direction">
+    @图片1 is a style and wardrobe reference only. Do not copy the identity or face of any person in @图片1. @图片2, @图片3 and @图片4 all show the one person who should appear in the video. Use only these three images for facial identity. Create a 10-second square fashion transformation video in the same teal and cyan futuristic editorial style as @图片1: dark studio, saturated teal lighting, fast changes between close portrait, medium shot and full-body fashion poses, experimental streetwear, face-tracking boxes and scan graphics, bright contour outlines, abrupt digital glitch cuts, and a final close-up. Keep the person's real facial features recognizable and consistent across the different looks. Preserve the reference's high-contrast lighting and playful experimental fashion energy. No text, logos, or unrelated scenes.
+  </text:Value>
+
+  <seedance:ReferenceVideo id="identity-replacement" model="2.5"
+    prompt={direction} duration="10" resolution="720p" aspect-ratio="1:1"
+    generate-audio="false">
+    <seedance:Reference image={style-board} person-reference="false"/>
+    <seedance:Reference image={portrait-front} person-reference="true"/>
+    <seedance:Reference image={portrait-front-clear} person-reference="true"/>
+    <seedance:Reference image={portrait-close} person-reference="true"/>
+  </seedance:ReferenceVideo>
+</svml>
