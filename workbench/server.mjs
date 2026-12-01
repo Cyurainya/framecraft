@@ -17,11 +17,29 @@ const PORT = Number(process.env.WORKBENCH_PORT || 4173);
 const jobs = new Map();
 
 const models = [
+  { id: "MiniMax-H3", label: "MiniMax-H3 · 1080p / 独立协议", ratios: ["16:9", "9:16", "1:1", "2:3", "3:2", "3:4", "4:3", "21:9"], min: 4, max: 15, images: 9, videos: 3, billing: "按分辨率计费", videoReference: true, protocol: "openai-video", supported: false, note: "使用 /v1/videos 独立协议，当前工作台暂未启用" },
+  { id: "muse（按秒计费）", label: "muse · 720p / 按秒", ratios: ["1:1", "16:9", "9:16", "4:3", "3:4"], durations: [10, 20, 30, 40], images: 4, videos: 0, billing: "按秒计费", videoReference: false },
+  { id: "video-v2", label: "video-v2 · 720p / 按条", ratios: ["1:1", "16:9", "9:16", "4:3", "3:4"], min: 4, max: 15, images: 9, videos: 3, billing: "按条计费", videoReference: true },
+  { id: "video-v2-特价版", label: "video-v2-特价版 · 720p / 按条", ratios: ["1:1", "16:9", "9:16", "4:3", "3:4"], min: 2, max: 15, images: 9, videos: 3, billing: "按条计费", videoReference: true },
+  { id: "video-v2-fast", label: "video-v2-fast · 720p / 按条", ratios: ["1:1", "16:9", "9:16", "4:3", "3:4"], min: 4, max: 15, images: 9, videos: 3, billing: "按条计费", videoReference: true },
   { id: "video-v3", label: "video-v3 · 720p / 按秒", ratios: ["1:1", "16:9", "9:16", "4:3", "3:4"], min: 5, max: 30, images: 30, videos: 10, billing: "按秒计费", videoReference: true },
-  { id: "muse（按秒计费）", label: "Muse · 720p / 按秒", ratios: ["1:1", "16:9", "9:16", "4:3", "3:4"], durations: [10, 20, 30, 40], images: 4, videos: 0, billing: "按秒计费", videoReference: false },
-  { id: "video-v3-720P（按条计费）", label: "video-v3 · 720p / 按条", ratios: ["1:1", "16:9", "9:16", "4:3", "3:4"], min: 5, max: 30, images: 30, videos: 10, billing: "按条计费", videoReference: true },
-  { id: "video-v2", label: "video-v2 · 720p", ratios: ["1:1", "16:9", "9:16", "4:3", "3:4"], min: 4, max: 15, images: 9, videos: 3, billing: "按条计费", videoReference: true },
+  { id: "video-v3-480p", label: "video-v3-480p · 480p / 按秒", ratios: ["1:1", "16:9", "9:16", "4:3", "3:4"], min: 5, max: 30, images: 30, videos: 10, billing: "按秒计费", videoReference: true },
+  { id: "video-v3-720P（按条计费）", label: "video-v3-720P · 720p / 按条", ratios: ["1:1", "16:9", "9:16", "4:3", "3:4"], min: 5, max: 30, images: 30, videos: 10, billing: "按条计费", videoReference: true, maxReferenceSeconds: 15 },
+  { id: "video-v3-特价版", label: "video-v3-特价版 · 720p / 按条", ratios: ["1:1", "16:9", "9:16", "4:3", "3:4"], min: 4, max: 30, images: 9, videos: 3, billing: "按条计费", videoReference: true },
+  { id: "wan-3-480", label: "wan-3-480 · 480p / 按秒", ratios: ["1:1", "16:9", "9:16", "4:3", "3:4"], min: 5, max: 30, images: 10, videos: 5, billing: "按秒计费", videoReference: true },
+  { id: "muse（按条计费）", label: "muse · 固定 10 秒 / 按条", ratios: ["1:1", "16:9", "9:16", "4:3", "3:4"], durations: [10], images: 10, videos: 10, billing: "按条计费", videoReference: true },
+  { id: "wan3-720", label: "wan3-720 · 720p / 按秒", ratios: ["1:1", "16:9", "9:16", "4:3", "3:4"], min: 5, max: 30, images: 10, videos: 5, billing: "按秒计费", videoReference: true },
+  { id: "wan3.0-480（按条计费）", label: "wan3.0-480 · 480p / 按条", ratios: ["16:9", "9:16", "1:1", "4:3", "3:4"], min: 2, max: 30, images: 10, videos: 5, billing: "按条计费", videoReference: true },
+  { id: "wan3.0-720（按条计费）", label: "wan3.0-720 · 720p / 按条", ratios: ["16:9", "9:16", "1:1", "4:3", "3:4"], min: 2, max: 30, images: 10, videos: 5, billing: "按条计费", videoReference: true },
+  { id: "vidu-720", label: "vidu-720 · 720p / 按条", ratios: ["1:1", "16:9", "9:16", "3:4", "4:3", "21:9"], min: 2, max: 16, images: 10, videos: 0, billing: "按条计费", videoReference: false, minImages: 1 },
+  { id: "MAGI2-1080", label: "MAGI2-1080 · 1080p / 按条", ratios: ["16:9", "9:16", "4:3", "3:4", "1:1", "21:9"], min: 5, max: 30, images: 10, videos: 3, billing: "按条计费", videoReference: true },
 ];
+
+for (const model of models) {
+  const resolution = model.id === "MiniMax-H3" ? "1080p" : model.id.includes("480") ? "480p" : model.id.includes("1080") ? "1080p" : "720p";
+  model.resolution = resolution;
+  model.resolutions = model.id === "MiniMax-H3" ? ["768p", "1080p", "2K", "4K"] : [resolution];
+}
 
 function send(response, status, value, contentType = "application/json; charset=utf-8") {
   response.writeHead(status, { "content-type": contentType, "cache-control": "no-store" });
@@ -69,6 +87,7 @@ async function saveInputFile(folder, input, fallbackName) {
 async function createRun(input) {
   const model = modelFor(input.model);
   if (!model) throw new Error("当前模型暂不支持");
+  if (model.supported === false) throw new Error(model.note || "该模型使用独立协议，当前工作台暂未启用");
   const duration = Number(input.duration);
   if (!Number.isInteger(duration) || (model.durations && !model.durations.includes(duration)) || (!model.durations && (duration < model.min || duration > model.max))) {
     throw new Error("所选模型不支持这个时长");
@@ -81,7 +100,7 @@ async function createRun(input) {
   const assets = join(folder, "assets");
   await mkdir(assets, { recursive: true });
 
-  const muse = model.id.startsWith("muse");
+  const muse = model.id === "muse（按秒计费）";
   let sourceVideo;
   if (input.video?.data) sourceVideo = await saveInputFile(assets, input.video, "reference.mp4");
   else throw new Error("请先上传一段参考视频");
@@ -120,7 +139,7 @@ async function createRun(input) {
   const prompt = video
     ? `${input.prompt.trim()} 使用@视频1传递原片的动作、镜头节奏和视觉风格，使用@图片1至@图片${images.length}作为人物身份参考。`
     : `${input.prompt.trim()} ${styleBoard ? "使用@图片1作为视频风格和造型参考，忽略其中人物的面部身份。" : ""} 使用@图片${identityOffset + 1}至@图片${identityOffset + images.length}作为身份参考。`;
-  const source = `<?svml using="@hypit/markup@1"?>\n<svml>\n  <import as="media" from="@hypit/media@1"/>\n  <import as="seedance" from="@hypit/seedance@1"/>\n  <import as="text" from="@hypit/text@1"/>\n\n${declarations.join("\n")}\n\n  <text:Value id="direction">${xml(prompt)}</text:Value>\n  <seedance:ReferenceVideo id="creation" model="2.5" prompt={direction} duration="${duration}" resolution="720p" aspect-ratio="${xml(input.ratio)}" generate-audio="false">\n${refMarkup.join("\n")}\n  </seedance:ReferenceVideo>\n</svml>\n`;
+  const source = `<?svml using="@hypit/markup@1"?>\n<svml>\n  <import as="media" from="@hypit/media@1"/>\n  <import as="seedance" from="@hypit/seedance@1"/>\n  <import as="text" from="@hypit/text@1"/>\n\n${declarations.join("\n")}\n\n  <text:Value id="direction">${xml(prompt)}</text:Value>\n  <seedance:ReferenceVideo id="creation" model="2.5" prompt={direction} duration="${duration}" resolution="${xml(model.resolution)}" aspect-ratio="${xml(input.ratio)}" generate-audio="false">\n${refMarkup.join("\n")}\n  </seedance:ReferenceVideo>\n</svml>\n`;
   const authorPath = join(folder, "production.svml");
   const runPath = join(folder, "production.svrun");
   await writeFile(authorPath, source);

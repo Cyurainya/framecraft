@@ -32,8 +32,25 @@ export const mapping: GenerationWireMapping = {
   },
 };
 
-const SUPPORTED_RATIOS = new Set(["1:1", "16:9", "9:16", "4:3", "3:4"]);
+const SUPPORTED_RATIOS = new Set(["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9"]);
 const POLL_INTERVAL_MS = 5_000;
+const MODEL_LIMITS: Readonly<Record<string, { minimum: number; maximum: number; images: number; videos: number; audios: number; total: number; resolutions: readonly string[] }>> = {
+  "muse（按秒计费）": { minimum: 10, maximum: 40, images: 4, videos: 0, audios: 0, total: 4, resolutions: ["720p"] },
+  "muse（按条计费）": { minimum: 10, maximum: 10, images: 10, videos: 10, audios: 10, total: 10, resolutions: ["720p"] },
+  "video-v2": { minimum: 4, maximum: 15, images: 9, videos: 3, audios: 3, total: 15, resolutions: ["720p"] },
+  "video-v2-特价版": { minimum: 2, maximum: 15, images: 9, videos: 3, audios: 3, total: 15, resolutions: ["720p"] },
+  "video-v2-fast": { minimum: 4, maximum: 15, images: 9, videos: 3, audios: 3, total: 15, resolutions: ["720p"] },
+  "video-v3": { minimum: 5, maximum: 30, images: 30, videos: 10, audios: 10, total: 50, resolutions: ["720p"] },
+  "video-v3-480p": { minimum: 5, maximum: 30, images: 30, videos: 10, audios: 10, total: 50, resolutions: ["480p"] },
+  "video-v3-720P（按条计费）": { minimum: 5, maximum: 30, images: 30, videos: 10, audios: 10, total: 30, resolutions: ["720p"] },
+  "video-v3-特价版": { minimum: 4, maximum: 30, images: 9, videos: 3, audios: 3, total: 15, resolutions: ["720p"] },
+  "wan-3-480": { minimum: 5, maximum: 30, images: 10, videos: 5, audios: 5, total: 20, resolutions: ["480p"] },
+  "wan3-720": { minimum: 5, maximum: 30, images: 10, videos: 5, audios: 5, total: 20, resolutions: ["720p"] },
+  "wan3.0-480（按条计费）": { minimum: 2, maximum: 30, images: 10, videos: 5, audios: 5, total: 20, resolutions: ["480p"] },
+  "wan3.0-720（按条计费）": { minimum: 2, maximum: 30, images: 10, videos: 5, audios: 5, total: 20, resolutions: ["720p"] },
+  "vidu-720": { minimum: 2, maximum: 16, images: 10, videos: 0, audios: 3, total: 13, resolutions: ["720p"] },
+  "MAGI2-1080": { minimum: 5, maximum: 30, images: 10, videos: 3, audios: 3, total: 16, resolutions: ["1080p"] },
+};
 
 type JsonObject = Record<string, unknown>;
 
@@ -71,19 +88,19 @@ function support(request: EndpointRequest, modelName: string) {
   const authored = request.constraints as unknown as GenerationRequest;
   const ports = authored.ports;
   const duration = ports.duration?.[0];
-  const muse = modelName === "muse（按秒计费）";
-  const minimumDuration = muse ? 10 : modelName === "video-v2" ? 4 : 5;
-  const maximumDuration = muse ? 40 : modelName === "video-v2" ? 15 : 30;
-  const validMuseDuration = !muse || (typeof duration === "number" && [10, 20, 30, 40].includes(duration));
-  if (typeof duration !== "number" || duration < minimumDuration || duration > maximumDuration || !Number.isInteger(duration) || !validMuseDuration) {
-    return { status: "unsupported" as const, reason: muse
+  const limits = MODEL_LIMITS[modelName];
+  if (!limits) return { status: "unsupported" as const, reason: `kkone model ${modelName} is not supported by this Provider` };
+  const museSeconds = modelName === "muse（按秒计费）";
+  const validMuseDuration = !museSeconds || (typeof duration === "number" && [10, 20, 30, 40].includes(duration));
+  if (typeof duration !== "number" || duration < limits.minimum || duration > limits.maximum || !Number.isInteger(duration) || !validMuseDuration) {
+    return { status: "unsupported" as const, reason: museSeconds
       ? "kkone Muse accepts only 10, 20, 30, or 40 second outputs"
       : `kkone ${modelName} does not support the requested duration` };
   }
 
   const resolution = ports.resolution?.[0];
-  if (resolution !== undefined && resolution !== "720p") {
-    return { status: "unsupported" as const, reason: `kkone ${modelName} is listed at 720p` };
+  if (resolution !== undefined && !limits.resolutions.includes(String(resolution).toLowerCase())) {
+    return { status: "unsupported" as const, reason: `kkone ${modelName} does not support the requested resolution` };
   }
 
   const ratio = ports.aspectRatio?.[0];
@@ -94,12 +111,11 @@ function support(request: EndpointRequest, modelName: string) {
   const imageCount = ports.referenceImage?.length ?? 0;
   const videoCount = ports.referenceVideo?.length ?? 0;
   const audioCount = ports.referenceAudio?.length ?? 0;
-  const imageLimit = muse ? 4 : modelName === "video-v2" ? 9 : 30;
-  const videoLimit = muse ? 0 : modelName === "video-v2" ? 3 : 10;
-  const audioLimit = muse ? 0 : modelName === "video-v2" ? 3 : 10;
-  const totalLimit = modelName.includes("video-v3-720P") ? 30 : 50;
-  if (imageCount > imageLimit || videoCount > videoLimit || audioCount > audioLimit || imageCount + videoCount + audioCount > totalLimit) {
-    return { status: "unsupported" as const, reason: `kkone ${modelName} reference limits are ${imageLimit} images, ${videoLimit} videos and ${audioLimit} audio tracks` };
+  if (imageCount > limits.images || videoCount > limits.videos || audioCount > limits.audios || imageCount + videoCount + audioCount > limits.total) {
+    return { status: "unsupported" as const, reason: `kkone ${modelName} reference limits are ${limits.images} images, ${limits.videos} videos and ${limits.audios} audio tracks` };
+  }
+  if (modelName === "vidu-720" && imageCount < 1) {
+    return { status: "unsupported" as const, reason: "kkone vidu-720 requires at least one reference image" };
   }
   const videoReferences = (ports.referenceVideo ?? []) as unknown[];
   const referenceSeconds = videoReferences.reduce<number>((sum, item) => {

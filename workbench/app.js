@@ -91,7 +91,7 @@ function renderImages() {
 function addImages(files) {
   const added = [...files].filter((file) => file.type.startsWith("image/") && file.size <= 20 * 1024 * 1024);
   const model = selectedModel();
-  const limit = model ? model.images - (model.id.startsWith("muse") ? 1 : 0) : 30;
+  const limit = model ? model.images - (model.id === "muse（按秒计费）" ? 1 : 0) : 30;
   const available = Math.max(0, limit - state.images.length);
   state.images = [...state.images, ...added.slice(0, available)];
   renderImages();
@@ -120,10 +120,18 @@ function updateModelFields() {
   if (model.durations && !model.durations.includes(Number(duration.value))) duration.value = String(model.durations[0]);
   if (!model.durations && (Number(duration.value) < model.min || Number(duration.value) > model.max)) duration.value = String(model.min);
   const isMuse = model.id.startsWith("muse");
-  $("#modelCapability").innerHTML = `<span class="capability-dot"></span><span>${isMuse ? "最多 3 张身份照 + 1 张风格图 · 10/20/30/40 秒" : `支持视频参考 · 1:1 · ${model.min}–${model.max} 秒`}</span>`;
-  $("#modelNotice").innerHTML = `<span>ⓘ</span><p>${isMuse ? "Muse 只接受图片参考。工作台会从上传视频生成风格分镜图，再把它与身份照片一起送入模型。" : "原视频会作为动作与镜头参考，身份照片会作为人物参考。"}</p>`;
+  const resolution = $("#resolutionSelect");
+  [...resolution.options].forEach((option) => { option.hidden = !model.resolutions.includes(option.value); });
+  resolution.value = model.resolution;
+  const modelOption = [...$("#modelSelect").options].find((option) => option.value === model.id);
+  if (modelOption) modelOption.disabled = model.supported === false;
+  const videoLimit = model.videos || 0;
+  const imageLimit = model.images || 0;
+  $("#modelCapability").innerHTML = `<span class="capability-dot"></span><span>${model.resolution} · ${model.minImages ? `至少 ${model.minImages} 张图 · ` : ""}最多 ${imageLimit} 张图 / ${videoLimit} 段视频 · ${model.durations ? model.durations.join(" / ") : `${model.min}–${model.max}`} 秒</span>`;
+  $("#modelNotice").innerHTML = `<span>ⓘ</span><p>${model.note || (isMuse && !model.videoReference ? "该模型不接收视频参考，工作台会从上传视频提取风格分镜图。" : "原视频会作为动作与镜头参考，身份照片作为人物参考。")}</p>`;
   $("#costEstimate").textContent = model.billing;
   $(".canvas-label b").textContent = ratio.value;
+  $("#generateButton").disabled = model.supported === false;
 }
 
 function payload() {
@@ -132,6 +140,7 @@ function payload() {
     model: model.id,
     ratio: $("#ratioSelect").value,
     duration: Number($("#durationSelect").value),
+    resolution: $("#resolutionSelect").value,
     prompt: promptInput.value,
     video: state.video ? { name: state.video.name, data: state.video.__base64 } : undefined,
     images: state.images.map((file) => ({ name: file.name, data: file.__base64 })),
@@ -228,7 +237,7 @@ async function loadModels() {
   state.models = await response.json();
   const select = $("#modelSelect");
   select.innerHTML = state.models.map((model) => `<option value="${model.id.replaceAll('"', '&quot;')}">${model.label}</option>`).join("");
-  select.value = state.models.find((model) => model.id.startsWith("muse"))?.id || state.models[0]?.id;
+  select.value = state.models.find((model) => model.id === "muse（按秒计费）")?.id || state.models.find((model) => model.supported !== false)?.id;
   updateModelFields();
 }
 
@@ -240,6 +249,7 @@ $("#extraImages").addEventListener("change", (event) => addImages(event.target.f
 $("#modelSelect").addEventListener("change", updateModelFields);
 $("#ratioSelect").addEventListener("change", updateModelFields);
 $("#durationSelect").addEventListener("change", updateModelFields);
+$("#resolutionSelect").addEventListener("change", updateModelFields);
 promptInput.addEventListener("input", updatePromptCount);
 $("#rewritePrompt").addEventListener("click", () => { promptInput.value = `${promptInput.value.trim()} 保持人物身份稳定，动作自然，画面结构简洁，转场服务于节奏。`; updatePromptCount(); toast("已补充一版更明确的生成描述"); });
 $("#generateButton").addEventListener("click", generate);
