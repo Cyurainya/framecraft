@@ -3,7 +3,11 @@
   "dataRoot": ".hypit/runtimes/local",
   "credentials": {
     "local": {
-      "use": "@hypit/credential-store-local"
+      "use": "@hypit/credential-store-local",
+      "config": {
+        "backend": "file",
+        "path": "credentials"
+      }
     }
   },
   "endpoints": {

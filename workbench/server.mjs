@@ -51,6 +51,22 @@ function runCli(args, timeout = 30_000) {
   return { code: result.status ?? 1, stdout: result.stdout ?? "", stderr: result.stderr ?? "", error: result.error?.message };
 }
 
+function readCredentialStatus(profile = PROFILE) {
+  const result = runCli(["auth", "status", "kkone.video", "--runtime", profile, "--json"]);
+  if (result.code !== 0) {
+    throw new Error(result.stderr.trim() || result.stdout.trim() || "Hypit 无法检查 API Key 状态");
+  }
+  let data;
+  try {
+    data = JSON.parse(result.stdout);
+  } catch {
+    throw new Error("Hypit 返回了无法识别的 API Key 状态");
+  }
+  const credential = data.credentials?.find((item) => item.slot === "apiKey");
+  if (!credential) throw new Error("Hypit 配置中找不到 KKone API Key 凭据项");
+  return credential;
+}
+
 function xml(value) {
   return String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
 }
@@ -215,13 +231,13 @@ async function route(request, response) {
   const url = new URL(request.url, `http://127.0.0.1:${PORT}`);
   if (request.method === "GET" && url.pathname === "/api/models") return send(response, 200, models);
   if (request.method === "GET" && url.pathname === "/api/status") {
-    const auth = runCli(["auth", "status", "kkone.video", "--runtime", PROFILE, "--json"]);
-    let configured = false;
     try {
-      const data = JSON.parse(auth.stdout);
-      configured = data.credentials?.some((item) => item.slot === "apiKey" && item.configured) ?? false;
-    } catch {}
-    return send(response, 200, { connected: configured, message: configured ? "KKone API Key 已保存" : "尚未连接 API Key", queryPathVerified: false });
+      const credential = readCredentialStatus();
+      const configured = credential.configured === true;
+      return send(response, 200, { connected: configured, message: configured ? "KKone API Key 已保存" : "尚未连接 API Key", queryPathVerified: false });
+    } catch (error) {
+      return send(response, 503, { connected: false, message: "无法读取 Hypit 的 API Key 状态", error: error.message });
+    }
   }
   if (request.method === "POST" && url.pathname === "/api/connect") {
     const body = await readJson(request, 100_000);
@@ -232,7 +248,11 @@ async function route(request, response) {
       await writeFile(secretPath, body.apiKey.trim(), { mode: 0o600 });
       const result = runCli(["auth", "login", "kkone.video", "--runtime", PROFILE, "--from", secretPath]);
       if (result.code !== 0) return send(response, 400, { error: result.stderr || result.stdout || "Keychain 保存失败" });
-      return send(response, 200, { connected: true, message: "API Key 已保存到本机系统凭据库" });
+      const credential = readCredentialStatus();
+      if (credential.configured !== true) {
+        return send(response, 500, { error: "Hypit 没有读到刚保存的 API Key，请检查本地凭据存储" });
+      }
+      return send(response, 200, { connected: true, message: "API Key 已安全保存，并已通过 Hypit 读取验证" });
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

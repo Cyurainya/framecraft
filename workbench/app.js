@@ -167,12 +167,13 @@ async function checkConnection() {
   try {
     const response = await fetch("/api/status");
     const result = await response.json();
+    if (!response.ok) throw new Error(result.error || result.message || "无法读取 API Key 状态");
     state.connected = result.connected;
     $("#connectionDot").classList.toggle("connected", state.connected);
     $("#connectionLabel").textContent = state.connected ? "KKone Key 已保存" : "API 尚未连接";
     $("#generationStatus").textContent = state.connected ? "API Key 已保存，可提交 Hypit 生成任务" : "连接 KKone API 后即可生成";
-  } catch {
-    $("#connectionLabel").textContent = "工作台服务未启动";
+  } catch (error) {
+    $("#connectionLabel").textContent = error.message;
   }
 }
 
@@ -180,7 +181,7 @@ async function connectKey() {
   const key = $("#apiKeyInput").value.trim();
   const feedback = $("#dialogFeedback");
   if (!key) { feedback.textContent = "请输入 API Key"; return; }
-  feedback.textContent = "正在保存到本机系统凭据库…";
+  feedback.textContent = "正在安全保存并验证 Hypit 凭据…";
   try {
     const result = await sendJson("/api/connect", { apiKey: key });
     feedback.textContent = result.message;
